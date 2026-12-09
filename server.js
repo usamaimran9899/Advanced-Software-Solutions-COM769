@@ -188,12 +188,17 @@ app.start = async (port = process.env.PORT || 3000) => {
   if (LOCAL && process.env.WEBSITE_SITE_NAME) // running on App Service: never fall back silently
     throw new Error("Azure app settings (COSMOS_*, STORAGE_ACCOUNT_*) are missing");
   if (LOCAL) initLocal(); else await initAzure();
-  return new Promise(resolve => { const srv = app.listen(port, () => resolve(srv)); });
+  return new Promise((resolve, reject) => {
+    const srv = app.listen(port, () => resolve(srv));
+    srv.on("error", e => reject(e.code === "EADDRINUSE"
+      ? new Error(`Port ${port} is already in use. Stop the other server, or run on another port: $env:PORT=3001; npm start`)
+      : e));
+  });
 };
 
 module.exports = app;
 if (require.main === module) {
   app.start().then(srv =>
-    console.log(`ClipStream running on http://localhost:${srv.address().port} (${LOCAL ? "local mode: Azure not configured" : "Azure mode"})`))
+    console.log(`ClipStream running on http://localhost:${srv.address().port}`))
     .catch(e => { console.error("Startup failed:", e.message); process.exit(1); });
 }
