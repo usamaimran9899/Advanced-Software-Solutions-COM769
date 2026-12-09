@@ -1,0 +1,91 @@
+name: CI/CD
+
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *"        # nightly test run, catches breakage from dependency updates
+  workflow_dispatch:             # manual "Run workflow" button
+
+env:
+  APP_NAME: clipstream-app       # your App Service name
+  RESOURCE_GROUP: clipstream-rg  # your resource group
+  NODE_VERSION: 20
+
+concurrency:                     # never run two deployments at once
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { node: [20, 22] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ matrix.node }}", cache: npm }
+      - run: npm ci
+      - name: Unit + API integration tests
+        run: node --test --test-reporter=spec --test-reporter-destination=stdout
+      - name: Boot check (app starts and answers /api/health)
+        run: |
+          node server.js & sleep 3
+          curl --fail --silent http://localhost:3000/api/health
+
+  build:
+    name: Package
+    needs: test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci --omit=dev
+      - name: Create release package
+        run: zip -qr release.zip server.js sentiment.js localstore.js package.json package-lock.json public node_modules
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: release.zip, retention-days: 7 }
+
+  deploy:
+    name: Deploy (staging → production)
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ env.APP_NAME }}.azurewebsites.net
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release }
+      - uses: azure/login@v2
+        with: { creds: "${{ secrets.AZURE_CREDENTIALS }}" }
+
+      - name: Deploy to staging slot
+        uses: azure/webapps-deploy@v3
+        with: { app-name: "${{ env.APP_NAME }}", slot-name: staging, package: release.zip }
+
+      - name: Smoke test staging (must be healthy and connected to Azure)
+        run: |
+          for i in $(seq 1 10); do
+            body=$(curl --silent --fail https://${{ env.APP_NAME }}-staging.azurewebsites.net/api/health) && \
+              echo "$body" | grep -q '"mode":"azure"' && { echo "Staging healthy: $body"; exit 0; }
+            echo "Attempt $i: not ready yet"; sleep 15
+          done
+          echo "Staging failed its smoke test, not swapping"; exit 1
+
+      - name: Swap staging into production (zero downtime)
+        run: az webapp deployment slot swap -g ${{ env.RESOURCE_GROUP }} -n ${{ env.APP_NAME }} --slot staging --target-slot production
+
+      - name: Verify production
+        run: curl --fail --retry 5 --retry-delay 10 --retry-all-errors https://${{ env.APP_NAME }}.azurewebsites.net/api/health
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "### ClipStream deployment" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit: \`${GITHUB_SHA::7}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Production: https://${{ env.APP_NAME }}.azurewebsites.net" >> $GITHUB_STEP_SUMMARY
+          echo "- Flow: tests (Node 20 + 22) → package → staging slot → smoke test → swap" >> $GITHUB_STEP_SUMMARY

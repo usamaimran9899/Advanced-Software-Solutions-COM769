@@ -1,0 +1,15 @@
+{
+  "name": "clipstream",
+  "version": "1.0.0",
+  "description": "ClipStream - scalable cloud-native video sharing app on Azure (COM769 CW2)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@azure/cosmos": "^4.0.0",
+    "@azure/storage-blob": "^12.17.0",
+    "bcryptjs": "^2.4.3",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

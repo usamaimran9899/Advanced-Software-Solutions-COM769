@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ClipStream</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit}
+a{color:inherit;text-decoration:none}
+
+#app{display:flex;height:100%}
+
+/* ---- Side panel (desktop) ---- */
+.side{width:240px;flex:none;height:100%;display:flex;flex-direction:column;padding:18px 12px;border-right:1px solid #1f1f1f;background:#000;overflow-y:auto}
+.brand{font-weight:800;font-size:22px;letter-spacing:-.4px;padding:4px 12px 18px}
+.nav a,.nav button{display:flex;align-items:center;gap:14px;width:100%;padding:11px 12px;border-radius:8px;font-weight:600;font-size:16px;text-align:left}
+.nav a:hover,.nav button:hover{background:#141414}
+.nav a.on{color:#ff3d57}
+.nav svg{width:24px;height:24px;fill:currentColor;flex:none}
+.side hr{border:0;border-top:1px solid #1f1f1f;margin:14px 12px}
+.side-h{font-size:13px;font-weight:600;color:#8a8a8a;padding:0 12px 8px}
+.creator{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:8px;font-size:14px}
+.creator:hover{background:#141414}
+.creator .av{width:32px;height:32px;font-size:13px}
+.creator small{display:block;color:#8a8a8a;font-size:12px}
+.side-foot{margin-top:auto;padding:12px}
+.side-foot p{margin:0 0 10px;color:#8a8a8a;font-size:14px}
+.btn-outline{width:100%;padding:10px;border:1px solid #ff3d57;color:#ff3d57;border-radius:6px;font-weight:700}
+.btn-outline:hover{background:rgba(255,61,87,.08)}
+.me-row{display:flex;align-items:center;gap:10px}
+.me-row .av{width:36px;height:36px}
+.me-row div{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.me-row button{font-size:13px;color:#8a8a8a}
+.me-row button:hover{color:#fff}
+
+/* ---- Bottom tab bar (mobile) ---- */
+.tabbar{display:none}
+@media(max-width:899px){
+  .side{display:none}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:56px;z-index:15;background:#000;border-top:1px solid #1f1f1f;padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar a,.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:#9a9a9a}
+  .tabbar a.on{color:#fff}
+  .tabbar svg{width:24px;height:24px;fill:currentColor}
+  .tabbar .plus{display:grid;place-items:center;width:44px;height:30px;border-radius:8px;background:#fff;color:#000;margin:auto}
+  #app #main{height:calc(100% - 56px)}
+}
+
+/* ---- Main area ---- */
+#main{position:relative;flex:1;height:100%;min-width:0}
+.view{position:absolute;inset:0;display:none}
+.view.show{display:block}
+.overlay-top{position:absolute;top:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;pointer-events:none;background:linear-gradient(rgba(0,0,0,.5),transparent)}
+.overlay-top>*{pointer-events:auto}
+.overlay-top .ttl{font-weight:700;font-size:16px;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.icon-btn{width:34px;height:34px;display:grid;place-items:center}
+.icon-btn svg{width:24px;height:24px;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+@media(min-width:900px){.overlay-top .mobile-only{visibility:hidden}}
+
+/* ---- Reels ---- */
+.reels{height:100%;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none}
+.reels::-webkit-scrollbar{display:none}
+.reel{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;justify-content:center;background:#000}
+.stage{position:relative;height:100%;width:100%;max-width:480px;background:#0a0a0a;overflow:hidden}
+@media(min-width:900px){.stage{height:calc(100% - 32px);margin-top:16px;border-radius:10px}}
+.stage video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.stage video.wide{object-fit:contain}
+.shade{position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(transparent,rgba(0,0,0,.7));pointer-events:none}
+.paused{position:absolute;inset:0;display:none;place-items:center;pointer-events:none}
+.reel.is-paused .paused{display:grid}
+.paused svg{width:64px;height:64px;fill:rgba(255,255,255,.85)}
+.info{position:absolute;left:14px;right:84px;bottom:22px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.info .user{font-weight:700;font-size:15px}
+.info .user:hover{text-decoration:underline}
+.info .when{font-weight:400;opacity:.7;font-size:13px;margin-left:6px}
+.info .cap{margin-top:4px;font-size:14px;word-wrap:break-word}
+.info .proc{margin-top:6px;font-size:12px;opacity:.8}
+.rail{position:absolute;right:8px;bottom:22px;display:flex;flex-direction:column;align-items:center;gap:18px}
+.rail .av{width:44px;height:44px;border:2px solid #fff;margin-bottom:4px}
+.act{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.act svg{width:32px;height:32px;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));transition:transform .15s}
+.act:active svg{transform:scale(.85)}
+.act.liked svg{fill:#ff3d57}
+.bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.2)}
+.bar span{display:block;height:100%;width:0;background:#fff}
+.burst{position:absolute;width:96px;height:96px;fill:#ff3d57;pointer-events:none;transform:translate(-50%,-50%);animation:burst .7s ease-out forwards}
+@keyframes burst{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
+.empty h2{margin:0;font-size:20px}.empty p{margin:0;opacity:.6}
+
+.av{border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;color:#fff}
+
+/* ---- Profile ---- */
+#v-profile{overflow-y:auto}
+.prof{max-width:760px;margin:0 auto;padding:40px 20px 40px}
+.prof-head{display:flex;align-items:center;gap:24px}
+.prof-head .av{width:112px;height:112px;font-size:44px}
+.prof-head h1{margin:0;font-size:26px;font-weight:800}
+.prof-head .sub{color:#8a8a8a;font-size:14px;margin-top:2px}
+.prof-stats{display:flex;gap:20px;margin-top:12px;font-size:15px}
+.prof-stats b{font-weight:700;margin-right:4px}
+.prof-stats span{color:#8a8a8a}
+.prof-actions{display:flex;gap:8px;margin-top:14px}
+.prof-actions button{padding:8px 18px;border-radius:6px;font-weight:600;background:#1f1f1f}
+.prof-actions button:hover{background:#2a2a2a}
+.prof-actions .red{background:#ff3d57}
+.prof-actions .red:hover{background:#ff5a70}
+.prof-tabs{display:flex;border-bottom:1px solid #1f1f1f;margin-top:28px}
+.prof-tabs div{padding:10px 20px;font-weight:600;border-bottom:2px solid #fff;display:flex;align-items:center;gap:6px}
+.prof-tabs svg{width:18px;height:18px;fill:#fff}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:3px}
+@media(min-width:900px){.grid{grid-template-columns:repeat(4,1fr)}}
+.tile{position:relative;aspect-ratio:9/16;background:#111;overflow:hidden;cursor:pointer}
+.tile video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.tile .ov{position:absolute;left:6px;bottom:6px;display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+.tile .ov svg{width:15px;height:15px;fill:#fff}
+.tile .ttl{position:absolute;left:0;right:0;top:0;padding:6px;font-size:12px;background:linear-gradient(rgba(0,0,0,.55),transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile:hover video{opacity:.85}
+.grid-empty{text-align:center;color:#8a8a8a;padding:60px 0}
+@media(max-width:600px){.prof{padding-top:24px}.prof-head{gap:16px}.prof-head .av{width:80px;height:80px;font-size:32px}.prof-head h1{font-size:21px}}
+
+/* ---- Sheets ---- */
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;z-index:30;width:100%;max-width:480px;max-height:80%;display:flex;flex-direction:column;
+  background:#161616;border-radius:14px 14px 0 0;transform:translate(-50%,100%);transition:transform .25s ease}
+.sheet.show{transform:translate(-50%,0)}
+@media(min-width:900px){
+  .sheet.dialog{bottom:auto;top:50%;border-radius:12px;transform:translate(-50%,-40%);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+  .sheet.dialog.show{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+}
+.sheet-h{position:relative;padding:16px 16px 10px;text-align:center;font-weight:700;font-size:15px}
+.sheet-h .x{position:absolute;right:12px;top:12px;width:28px;height:28px;display:grid;place-items:center;opacity:.7}
+.sheet-h .x svg{width:18px;height:18px;fill:#fff}
+.sheet-b{padding:4px 18px 18px;overflow-y:auto}
+.field{display:block;margin-top:12px}
+.field span{display:block;font-size:13px;opacity:.6;margin-bottom:6px}
+.field input{width:100%;padding:11px 12px;border-radius:8px;border:1px solid #333;background:#0d0d0d;color:#fff;outline:none}
+.field input:focus{border-color:#888}
+.field input.bad{border-color:#ff6b7f}
+.pw{position:relative}
+.pw input{padding-right:56px}
+.pw button{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:600;color:#9a9a9a}
+.hint{font-size:12px;color:#8a8a8a;margin-top:5px}
+.btn{width:100%;margin-top:16px;padding:12px;border-radius:8px;background:#ff3d57;color:#fff;font-weight:700}
+.btn:disabled{opacity:.5}
+.link{display:block;margin:14px auto 0;font-size:14px;color:#9a9a9a}
+.link b{color:#ff3d57}
+.err{color:#ff6b7f;font-size:13px;min-height:18px;margin-top:8px}
+.pickr{margin-top:6px;border:1px dashed #444;border-radius:8px;padding:18px;text-align:center;cursor:pointer;font-size:14px}
+.pickr.over{border-color:#fff}
+.pickr video{display:block;margin:10px auto 0;max-height:200px;max-width:100%;border-radius:6px}
+.upbar{height:3px;background:#2a2a2a;margin-top:14px;display:none}
+.upbar span{display:block;height:100%;width:0;background:#fff;transition:width .2s}
+.upstate{font-size:13px;opacity:.7;margin-top:8px;min-height:18px}
+
+/* Comments */
+.mood{display:flex;height:3px;border-radius:2px;overflow:hidden;margin:0 0 6px;background:#2a2a2a}
+.mood-t{font-size:12px;opacity:.6;margin-bottom:10px}
+.cm{display:flex;gap:10px;padding:9px 0}
+.cm .av{width:32px;height:32px;font-size:13px}
+.cm .n{font-size:13px;opacity:.6}
+.cm .n a:hover{text-decoration:underline}
+.cm .t{margin-top:2px;word-wrap:break-word}
+.cm .s{font-size:12px;margin-left:6px}
+.s.positive{color:#4ade80}.s.negative{color:#ff6b7f}.s.neutral,.s.mixed{color:#9ca3af}
+.cform{display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #262626}
+.cform input{flex:1;padding:10px 12px;border-radius:20px;border:0;background:#262626;color:#fff;outline:none}
+.cform button{font-weight:700;color:#ff3d57;padding:0 6px}
+.cform button:disabled{opacity:.4}
+.none{opacity:.5;text-align:center;padding:24px 0;font-size:14px}
+
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;background:rgba(40,40,40,.95);padding:9px 16px;border-radius:6px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside class="side">
+    <a class="brand" href="#/">ClipStream</a>
+    <nav class="nav">
+      <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg>For you</a>
+      <button data-upload><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm6 4v3H8v2h3v3h2v-3h3v-2h-3V8z"/></svg>Upload</button>
+      <a href="#/me" data-nav="me"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Profile</a>
+    </nav>
+    <hr>
+    <div class="side-h">Creators</div>
+    <div id="creators"></div>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+
+  <main id="main">
+    <section class="view" id="v-home">
+      <div class="overlay-top"><span class="ttl mobile-only">ClipStream</span><button class="icon-btn mute" aria-label="Unmute"></button></div>
+      <div class="reels" id="feed"></div>
+    </section>
+
+    <section class="view" id="v-profile"><div class="prof" id="prof"></div></section>
+
+    <section class="view" id="v-player">
+      <div class="overlay-top"><button class="icon-btn" id="player-back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15.4 4 7.4 12l8 8 1.4-1.4L10.2 12l6.6-6.6z"/></svg></button><button class="icon-btn mute" aria-label="Unmute"></button></div>
+      <div class="reels" id="pfeed"></div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabbar">
+  <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg>Home</a>
+  <button data-upload aria-label="Upload"><span class="plus"><svg viewBox="0 0 24 24" style="fill:#000"><path d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg></span></button>
+  <a href="#/me" data-nav="me"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Profile</a>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+
+<section class="sheet" id="sh-comments" aria-label="Comments">
+  <div class="sheet-h"><span id="c-title">Comments</span><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z"/></svg></button></div>
+  <div class="sheet-b" id="c-body"></div>
+  <form class="cform" id="c-form"><input id="c-input" maxlength="300" placeholder="Add a comment…" autocomplete="off"><button id="c-send">Post</button></form>
+</section>
+
+<section class="sheet dialog" id="sh-auth" aria-label="Log in">
+  <div class="sheet-h"><span id="a-title">Log in to ClipStream</span><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z"/></svg></button></div>
+  <form class="sheet-b" id="a-form" novalidate>
+    <label class="field"><span>Username</span><input id="u" autocomplete="username" maxlength="20"></label>
+    <div class="hint" id="u-hint" hidden>3–20 characters: letters, numbers or _</div>
+    <label class="field"><span>Password</span><div class="pw"><input id="p" type="password" autocomplete="current-password"><button type="button" class="show-pw">Show</button></div></label>
+    <div class="hint" id="p-hint" hidden>At least 6 characters</div>
+    <label class="field" id="confirm-wrap" hidden><span>Confirm password</span><div class="pw"><input id="p2" type="password" autocomplete="new-password"><button type="button" class="show-pw">Show</button></div></label>
+    <div class="err" id="a-err"></div>
+    <button class="btn" id="a-go">Log in</button>
+    <button type="button" class="link" id="a-switch">Don't have an account? <b>Sign up</b></button>
+  </form>
+</section>
+
+<section class="sheet dialog" id="sh-up" aria-label="Upload">
+  <div class="sheet-h">Upload a clip<button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z"/></svg></button></div>
+  <form class="sheet-b" id="up-form">
+    <div class="pickr" id="pickr" tabindex="0">Select a video</div>
+    <input id="file" type="file" accept="video/*" hidden>
+    <label class="field"><span>Caption</span><input id="title" maxlength="100"></label>
+    <div class="upbar" id="upbar"><span></span></div>
+    <div class="upstate" id="upstate"></div>
+    <button class="btn" id="up-go">Post</button>
+  </form>
+</section>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let tok = localStorage.getItem("cs_token"), me = localStorage.getItem("cs_user");
+let authMode = "login", file = null, openVideo = null, muted = true, feedIds = "", feedVids = [];
+let profileVids = [], profileUser = null;
+const liked = new Set(JSON.parse(localStorage.getItem("cs_liked") || "[]"));
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const color = s => `hsl(${[...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 40%)`;
+const av = (name, cls = "") => `<div class="av ${cls}" style="background:${color(name)}">${esc(String(name || "?")[0].toUpperCase())}</div>`;
+const ago = iso => { const s = (Date.now() - new Date(iso)) / 1000;
+  return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
+const count = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+const userHref = u => "#/u/" + encodeURIComponent(u);
+const SVG = {
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M12 3C6.5 3 2 6.9 2 11.6c0 2.4 1.2 4.6 3.1 6.2L4.4 21l3.7-1.6c1.2.4 2.5.6 3.9.6 5.5 0 10-3.9 10-8.6S17.5 3 12 3z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M14 4v4C7 9 4 14 3 19c2.5-3.5 6-5.1 11-5.1V18l7-7z"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+  grid: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></svg>',
+  muted: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/></svg>',
+  sound: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>'
+};
+
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2200); }
+
+async function api(url, method = "GET", body) {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json", ...(tok ? { Authorization: "Bearer " + tok } : {}) },
+    body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && tok) { logout(); openAuth("login"); }
+  if (!r.ok) throw new Error(d.error || `Something went wrong (${r.status})`);
+  return d;
+}
+
+// ---------- Sheets ----------
+function openSheet(id) { $$(".sheet.show").forEach(s => s.classList.remove("show")); $(id).classList.add("show"); $("#scrim").classList.add("show"); }
+function closeSheets() { $$(".sheet.show").forEach(s => s.classList.remove("show")); $("#scrim").classList.remove("show"); openVideo = null; }
+$("#scrim").onclick = closeSheets;
+$$("[data-close]").forEach(b => b.onclick = closeSheets);
+
+// ---------- Auth (log in / sign up with confirm password) ----------
+function setAuthMode(m) {
+  authMode = m; const signup = m === "register";
+  $("#a-title").textContent = signup ? "Sign up for ClipStream" : "Log in to ClipStream";
+  $("#a-go").textContent = signup ? "Sign up" : "Log in";
+  $("#a-switch").innerHTML = signup ? "Already have an account? <b>Log in</b>" : "Don't have an account? <b>Sign up</b>";
+  $("#confirm-wrap").hidden = $("#u-hint").hidden = $("#p-hint").hidden = !signup;
+  $("#p").autocomplete = signup ? "new-password" : "current-password";
+  $("#a-err").textContent = ""; $$("#a-form input").forEach(i => i.classList.remove("bad"));
+}
+function openAuth(mode = "login") { setAuthMode(mode); openSheet("#sh-auth"); setTimeout(() => $("#u").focus(), 250); }
+const needLogin = () => { if (tok) return false; openAuth("login"); return true; };
+$("#a-switch").onclick = () => setAuthMode(authMode === "login" ? "register" : "login");
+$$(".show-pw").forEach(b => b.onclick = () => { const i = b.previousElementSibling, show = i.type === "password";
+  i.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; });
+$("#p2").oninput = () => $("#p2").classList.toggle("bad", !!$("#p2").value && $("#p2").value !== $("#p").value);
+
+$("#a-form").onsubmit = async e => {
+  e.preventDefault();
+  const username = $("#u").value.trim(), password = $("#p").value, confirm = $("#p2").value, err = $("#a-err");
+  $$("#a-form input").forEach(i => i.classList.remove("bad")); err.textContent = "";
+  if (!username) { $("#u").classList.add("bad"); return err.textContent = "Enter your username"; }
+  if (!password) { $("#p").classList.add("bad"); return err.textContent = "Enter your password"; }
+  if (authMode === "register") {
+    if (!/^[a-z0-9_]{3,20}$/i.test(username)) { $("#u").classList.add("bad"); return err.textContent = "Username must be 3–20 letters, numbers or _"; }
+    if (password.length < 6) { $("#p").classList.add("bad"); return err.textContent = "Password must be at least 6 characters"; }
+    if (password !== confirm) { $("#p2").classList.add("bad"); return err.textContent = "Passwords don't match"; }
+  }
+  $("#a-go").disabled = true;
+  try {
+    const d = await api("/api/" + authMode, "POST", authMode === "register" ? { username, password, confirm } : { username, password });
+    tok = d.token; me = d.username; localStorage.setItem("cs_token", tok); localStorage.setItem("cs_user", me);
+    $("#a-form").reset(); closeSheets(); renderChrome(); toast(authMode === "register" ? `Welcome to ClipStream, @${me}` : `Welcome back, @${me}`);
+    if (location.hash === "#/me") route();
+  } catch (e2) { err.textContent = e2.message; } finally { $("#a-go").disabled = false; }
+};
+function logout() { tok = me = null; localStorage.removeItem("cs_token"); localStorage.removeItem("cs_user"); renderChrome(); }
+
+// ---------- Side panel / tab bar ----------
+function renderChrome() {
+  $("#side-foot").innerHTML = tok
+    ? `<div class="me-row"><a href="${userHref(me)}">${av(me)}</a><div><a href="${userHref(me)}">@${esc(me)}</a></div><button id="side-logout">Log out</button></div>`
+    : `<p>Log in to like clips, comment and post your own.</p><button class="btn-outline" id="side-login">Log in</button>`;
+  $("#side-logout") && ($("#side-logout").onclick = () => { logout(); toast("Logged out"); if (location.hash.startsWith("#/u/") || location.hash === "#/me") route(); });
+  $("#side-login") && ($("#side-login").onclick = () => openAuth("login"));
+}
+function renderCreators(vids) {
+  const by = {}; vids.forEach(v => { by[v.userId] = (by[v.userId] || 0) + 1; });
+  const list = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  $("#creators").innerHTML = list.length ? list.map(([u, n]) =>
+    `<a class="creator" href="${userHref(u)}">${av(u)}<div>@${esc(u)}<small>${n} clip${n > 1 ? "s" : ""}</small></div></a>`).join("")
+    : `<div class="side-h" style="font-weight:400">No creators yet</div>`;
+}
+function setNav(which) { $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === which)); }
+$$("[data-upload]").forEach(b => b.onclick = openUpload);
+
+// ---------- Routing: #/  #/me  #/u/<name>  #/u/<name>/<index> ----------
+function show(id) { $$(".view").forEach(v => v.classList.toggle("show", v.id === id)); $$("video").forEach(v => { if (!v.closest("#" + id)) v.pause(); }); }
+async function route() {
+  closeSheets();
+  const h = location.hash || "#/";
+  if (h === "#/me") {
+    if (!tok) { show("v-home"); setNav("home"); openAuth("login"); return; }
+    return location.replace(userHref(me));
+  }
+  const m = h.match(/^#\/u\/([^/]+)(?:\/(\d+))?$/);
+  if (m) {
+    const name = decodeURIComponent(m[1]).toLowerCase();
+    setNav(name === me ? "me" : "");
+    if (m[2] !== undefined) return openPlayer(name, +m[2]);
+    show("v-profile"); return renderProfile(name);
+  }
+  show("v-home"); setNav("home"); playVisible($("#feed"));
+}
+window.addEventListener("hashchange", route);
+
+// ---------- Reels ----------
+function reel(v) {
+  return `<section class="reel" data-id="${esc(v.id)}">
+    <div class="stage">
+      <video src="${esc(v.url)}" loop playsinline muted preload="metadata"></video>
+      <div class="shade"></div><div class="paused">${SVG.play}</div>
+      <div class="info"><a class="user" href="${userHref(v.userId)}">@${esc(v.userId)}</a><span class="when">${ago(v.createdAt)}</span>
+        <div class="cap">${esc(v.title)}</div>
+        <div class="proc" ${v.status === "published" ? "hidden" : ""}>Processing…</div></div>
+      <div class="rail">
+        <a href="${userHref(v.userId)}" aria-label="@${esc(v.userId)} profile">${av(v.userId)}</a>
+        <button class="act like ${liked.has(v.id) ? "liked" : ""}" aria-label="Like">${SVG.heart}<span>${count(v.likes)}</span></button>
+        <button class="act cmt" aria-label="Comments">${SVG.chat}<span>·</span></button>
+        <button class="act shr" aria-label="Share">${SVG.share}<span>Share</span></button>
+      </div>
+      <div class="bar"><span></span></div>
+    </div></section>`;
+}
+const io = new IntersectionObserver(entries => entries.forEach(en => {
+  const r = en.target, v = r.querySelector("video");
+  if (en.isIntersecting && en.intersectionRatio > .6) { v.muted = muted; v.play().catch(() => {}); r.classList.remove("is-paused"); refreshCount(r); }
+  else v.pause();
+}), { threshold: [0, .6, 1] });
+
+function renderReels(container, vids) {
+  container.querySelectorAll(".reel").forEach(r => io.unobserve(r));
+  container.innerHTML = vids.map(reel).join("");
+  container.querySelectorAll(".reel").forEach(r => { io.observe(r); wire(r); });
+}
+function playVisible(container) {
+  const r = [...container.querySelectorAll(".reel")].find(r => Math.abs(r.offsetTop - container.scrollTop) < container.clientHeight / 2);
+  const v = r && r.querySelector("video"); if (v && !r.classList.contains("is-paused")) { v.muted = muted; v.play().catch(() => {}); }
+}
+
+async function loadFeed() {
+  let vids;
+  try { vids = await api("/api/videos"); }
+  catch (err) { $("#feed").innerHTML = `<div class="empty"><h2>Can't load clips</h2><p>${esc(err.message)}</p></div>`; return; }
+  feedVids = vids; renderCreators(vids);
+  const ids = vids.map(v => v.id).join();
+  if (ids === feedIds) { // same clips: update counts and status only, so playback isn't interrupted
+    vids.forEach(v => { const r = $(`#feed .reel[data-id="${CSS.escape(v.id)}"]`); if (!r) return;
+      r.querySelector(".like span").textContent = count(v.likes); r.querySelector(".proc").hidden = v.status === "published"; });
+  } else {
+    feedIds = ids;
+    if (vids.length) renderReels($("#feed"), vids);
+    else $("#feed").innerHTML = `<div class="empty"><h2>No clips yet</h2><p>Post the first one.</p><button class="btn" style="width:auto;padding:10px 22px" data-upload-empty>Upload</button></div>`;
+    $("[data-upload-empty]") && ($("[data-upload-empty]").onclick = openUpload);
+  }
+  clearTimeout(loadFeed.h); // poll while a clip is processing so "Processing…" clears on its own
+  if (vids.some(v => v.status !== "published")) loadFeed.h = setTimeout(loadFeed, 4000);
+}
+
+function wire(r) {
+  const id = r.dataset.id, v = r.querySelector("video"), bar = r.querySelector(".bar span"), stage = r.querySelector(".stage");
+  const fit = () => v.classList.toggle("wide", v.videoWidth > v.videoHeight);
+  v.onloadedmetadata = fit; if (v.readyState >= 1) fit();
+  v.ontimeupdate = () => { if (v.duration) bar.style.width = (v.currentTime / v.duration * 100) + "%"; };
+  let tap = 0, tapTimer;
+  v.onclick = e => { // tap: play/pause, double tap: like
+    const now = Date.now();
+    if (now - tap < 280) { clearTimeout(tapTimer); tap = 0; burst(stage, e); if (!r.querySelector(".like").classList.contains("liked")) like(r); return; }
+    tap = now;
+    tapTimer = setTimeout(() => { if (v.paused) { v.play(); r.classList.remove("is-paused"); } else { v.pause(); r.classList.add("is-paused"); } }, 280);
+  };
+  r.querySelector(".like").onclick = () => like(r);
+  r.querySelector(".cmt").onclick = () => openComments(id);
+  r.querySelector(".shr").onclick = async () => { const url = `${location.origin}/#${id}`;
+    try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } } catch {} };
+}
+function burst(stage, e) { const b = stage.getBoundingClientRect(), h = document.createElement("div");
+  h.innerHTML = SVG.heart; const s = h.firstChild; s.classList.add("burst");
+  s.style.left = (e.clientX - b.left) + "px"; s.style.top = (e.clientY - b.top) + "px"; stage.appendChild(s); setTimeout(() => s.remove(), 700); }
+
+async function like(r) {
+  if (needLogin()) return;
+  const id = r.dataset.id, btn = r.querySelector(".like");
+  btn.classList.add("liked");
+  try { const d = await api(`/api/videos/${encodeURIComponent(id)}/like`, "POST");
+    $$(`.reel[data-id="${CSS.escape(id)}"] .like`).forEach(b => { b.classList.add("liked"); b.querySelector("span").textContent = count(d.likes); });
+    liked.add(id); localStorage.setItem("cs_liked", JSON.stringify([...liked]));
+  } catch (err) { if (!liked.has(id)) btn.classList.remove("liked"); toast(err.message); }
+}
+async function refreshCount(r) {
+  try { const cs = await api(`/api/videos/${encodeURIComponent(r.dataset.id)}/comments`); r.querySelector(".cmt span").textContent = count(cs.length); } catch {}
+}
+
+// ---------- Profile ----------
+async function renderProfile(name) {
+  const box = $("#prof"); profileUser = name;
+  box.innerHTML = `<div class="none">Loading…</div>`;
+  let u, vids;
+  try { [u, vids] = await Promise.all([api(`/api/users/${encodeURIComponent(name)}`), api(`/api/users/${encodeURIComponent(name)}/videos`)]); }
+  catch (err) { box.innerHTML = `<div class="empty" style="height:60vh"><h2>${err.message === "User not found" ? "Couldn't find this account" : "Can't load profile"}</h2><p>${esc(err.message)}</p><a class="link" href="#/">Back to For you</a></div>`; return; }
+  if (profileUser !== name) return;
+  profileVids = vids;
+  const mine = name === me;
+  const joined = new Date(u.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  box.innerHTML = `
+    <div class="prof-head">${av(u.id)}
+      <div><h1>@${esc(u.id)}</h1><div class="sub">Joined ${esc(joined)}</div>
+        <div class="prof-stats"><div><b>${count(u.clips)}</b><span>Clips</span></div><div><b>${count(u.likes)}</b><span>Likes</span></div></div>
+        ${mine ? `<div class="prof-actions"><button class="red" id="pf-up">Upload</button><button id="pf-out">Log out</button></div>` : ""}
+      </div></div>
+    <div class="prof-tabs"><div>${SVG.grid}Clips</div></div>
+    ${vids.length ? `<div class="grid">${vids.map((v, i) => `
+      <a class="tile" href="${userHref(u.id)}/${i}">
+        <video src="${esc(v.url)}#t=0.5" muted preload="metadata" playsinline></video>
+        <div class="ttl">${esc(v.title)}</div>
+        <div class="ov">${SVG.heart}${count(v.likes)}</div></a>`).join("")}</div>`
+      : `<div class="grid-empty">${mine ? "You haven't posted any clips yet." : "No clips yet."}</div>`}`;
+  $("#pf-up") && ($("#pf-up").onclick = openUpload);
+  $("#pf-out") && ($("#pf-out").onclick = () => { logout(); toast("Logged out"); location.hash = "#/"; });
+  box.querySelectorAll(".tile").forEach(t => { const v = t.querySelector("video");
+    t.onmouseenter = () => { v.currentTime = 0; v.play().catch(() => {}); }; t.onmouseleave = () => { v.pause(); v.currentTime = .5; }; });
+}
+
+async function openPlayer(name, index) {
+  if (profileUser !== name || !profileVids.length) {
+    try { profileVids = await api(`/api/users/${encodeURIComponent(name)}/videos`); profileUser = name; } catch { profileVids = []; }
+  }
+  show("v-player");
+  const pf = $("#pfeed"); renderReels(pf, profileVids);
+  const target = pf.querySelectorAll(".reel")[index];
+  if (target) pf.scrollTop = target.offsetTop;
+}
+$("#player-back").onclick = () => { location.hash = userHref(profileUser || ""); };
+
+// ---------- Comments (each one scored by sentiment analysis) ----------
+async function openComments(id) { openVideo = id; openSheet("#sh-comments"); $("#c-body").innerHTML = `<div class="none">Loading…</div>`; await renderComments(); }
+async function renderComments() {
+  const id = openVideo; if (!id) return;
+  try {
+    const cs = await api(`/api/videos/${encodeURIComponent(id)}/comments`);
+    if (id !== openVideo) return;
+    $("#c-title").textContent = cs.length === 1 ? "1 comment" : `${count(cs.length)} comments`;
+    $$(`.reel[data-id="${CSS.escape(id)}"] .cmt span`).forEach(s => s.textContent = count(cs.length));
+    if (!cs.length) { $("#c-body").innerHTML = `<div class="none">No comments yet. Say something nice.</div>`; return; }
+    const n = s => cs.filter(c => c.sentiment === s).length, p = n("positive"), g = n("negative"), u = cs.length - p - g;
+    const w = k => (k / cs.length * 100) + "%";
+    $("#c-body").innerHTML = `
+      <div class="mood"><span style="width:${w(p)};background:#4ade80"></span><span style="width:${w(u)};background:#6b7280"></span><span style="width:${w(g)};background:#ff6b7f"></span></div>
+      <div class="mood-t">Mood: ${p} positive · ${u} neutral · ${g} negative</div>
+      ${cs.map(c => `<div class="cm"><a href="${userHref(c.userId)}">${av(c.userId)}</a>
+        <div><div class="n"><a href="${userHref(c.userId)}">${esc(c.userId)}</a> · ${ago(c.createdAt)}<span class="s ${esc(c.sentiment)}">${esc(c.sentiment)}</span></div>
+        <div class="t">${esc(c.text)}</div></div></div>`).join("")}`;
+  } catch (err) { $("#c-body").innerHTML = `<div class="none">${esc(err.message)}</div>`; }
+}
+$("#c-form").onsubmit = async e => {
+  e.preventDefault(); if (needLogin()) return;
+  const text = $("#c-input").value.trim(); if (!text || !openVideo) return;
+  $("#c-send").disabled = true;
+  try { await api(`/api/videos/${encodeURIComponent(openVideo)}/comments`, "POST", { text }); $("#c-input").value = ""; await renderComments(); }
+  catch (err) { toast(err.message); } finally { $("#c-send").disabled = false; }
+};
+
+// ---------- Upload: short-lived URL from the API, bytes go straight to storage ----------
+function openUpload() { if (needLogin()) return; file = null; $("#up-form").reset();
+  $("#pickr").textContent = "Select a video"; $("#upbar").style.display = "none"; $("#upstate").textContent = ""; openSheet("#sh-up"); }
+const pickr = $("#pickr");
+pickr.onclick = () => $("#file").click();
+pickr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file").click(); } };
+$("#file").onchange = e => pick(e.target.files[0]);
+pickr.ondragover = e => { e.preventDefault(); pickr.classList.add("over"); };
+pickr.ondragleave = () => pickr.classList.remove("over");
+pickr.ondrop = e => { e.preventDefault(); pickr.classList.remove("over"); pick(e.dataTransfer.files[0]); };
+function pick(f) {
+  if (!f) return; if (!f.type.startsWith("video/")) return $("#upstate").textContent = "That isn't a video file";
+  file = f; $("#upstate").textContent = "";
+  if (!$("#title").value) $("#title").value = f.name.replace(/\.[^.]+$/, "").slice(0, 100);
+  pickr.innerHTML = `${esc(f.name)} · ${(f.size / 1048576).toFixed(1)} MB<video src="${URL.createObjectURL(f)}" muted autoplay loop playsinline></video>`;
+}
+function putBlob(url, f) {
+  return new Promise((ok, fail) => { const x = new XMLHttpRequest(); x.open("PUT", url);
+    x.setRequestHeader("x-ms-blob-type", "BlockBlob"); x.setRequestHeader("Content-Type", f.type || "application/octet-stream");
+    x.upload.onprogress = e => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100);
+      $("#upbar span").style.width = p + "%"; $("#upstate").textContent = `Uploading… ${p}%`; } };
+    x.onload = () => x.status < 300 ? ok() : fail(new Error(`Upload failed (${x.status})`));
+    x.onerror = () => fail(new Error("Upload failed. Check storage CORS settings."));
+    x.send(f); });
+}
+$("#up-form").onsubmit = async e => {
+  e.preventDefault(); const title = $("#title").value.trim();
+  if (!file) return $("#upstate").textContent = "Select a video first";
+  if (!title) return $("#upstate").textContent = "Add a caption";
+  $("#up-go").disabled = true; $("#upbar").style.display = "block"; $("#upbar span").style.width = "0";
+  try { $("#upstate").textContent = "Preparing…";
+    const { blobName, uploadUrl } = await api("/api/videos/upload-url", "POST", { filename: file.name });
+    await putBlob(uploadUrl, file);
+    $("#upstate").textContent = "Posting…";
+    await api("/api/videos", "POST", { blobName, title });
+    closeSheets(); toast("Posted"); feedIds = ""; await loadFeed();
+    if (location.hash !== "#/" && location.hash !== "") location.hash = "#/"; else route();
+    $("#feed").scrollTo({ top: 0 });
+  } catch (err) { $("#upstate").textContent = err.message; } finally { $("#up-go").disabled = false; }
+};
+
+// ---------- Sound, keyboard, tab visibility ----------
+function renderMute() { $$(".mute").forEach(b => { b.innerHTML = muted ? SVG.muted : SVG.sound; b.setAttribute("aria-label", muted ? "Unmute" : "Mute"); }); }
+$$(".mute").forEach(b => b.onclick = () => { muted = !muted; renderMute(); $$(".reel video").forEach(v => v.muted = muted); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") return closeSheets();
+  if (e.target.tagName === "INPUT" || $(".sheet.show")) return;
+  const f = $(".view.show .reels"); if (!f) return;
+  if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); f.scrollBy({ top: f.clientHeight, behavior: "smooth" }); }
+  if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); f.scrollBy({ top: -f.clientHeight, behavior: "smooth" }); }
+  if (e.key === "m") $(".view.show .mute")?.click();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { const f = $(".view.show .reels"); f && playVisible(f); } });
+
+renderChrome(); renderMute(); route(); loadFeed();
+</script>
+</body>
+</html>
