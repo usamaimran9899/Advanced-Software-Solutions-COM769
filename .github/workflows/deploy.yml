@@ -39,7 +39,17 @@ jobs:
     needs: test
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    outputs:
+      azure: ${{ steps.azure.outputs.ready }}
     steps:
+      - name: Check Azure is connected
+        id: azure
+        env: { AZURE_CREDENTIALS: "${{ secrets.AZURE_CREDENTIALS }}" }
+        run: |
+          if [ -n "$AZURE_CREDENTIALS" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::Add the AZURE_CREDENTIALS repository secret to enable deployment to Azure."
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
@@ -52,7 +62,8 @@ jobs:
   deploy:
     name: Deploy (staging → production)
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # Runs only on main and once the AZURE_CREDENTIALS secret is set; until then it shows as skipped.
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.azure == 'true'
     runs-on: ubuntu-latest
     environment:
       name: production
